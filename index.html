@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agenda de serviços | Demonstração</title>
+<style>
+body{max-width:980px;margin:auto;padding:4%;background:#f3f6f8;color:#133148;font:16px/1.5 system-ui}
+h1{letter-spacing:-1px;margin:4px 0}small,a{color:#08695e}form,article,section{background:white;padding:18px;border-radius:12px;margin:12px 0}
+form,article,section{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+input,select,button{font:inherit;border:1px solid #ccd6de;padding:9px;border-radius:7px;max-width:100%;box-sizing:border-box}
+input{display:block;margin-top:4px}button{background:#096c61;color:white;cursor:pointer}button:hover{background:#104d48}
+output{color:#913412}strong{font-size:19px}label{min-width:0}article div{flex:1;min-width:170px}
+</style>
+<small>PORTFÓLIO / DEMONSTRAÇÃO COM DADOS FICTÍCIOS</small>
+<h1>CRM de serviços</h1>
+<a href="planejador.html">Explorar o planejador anual →</a>
+<section id="stats"></section>
+<form id="sale">
+<label>Cliente<input name="client" required maxlength="45" placeholder="Empresa exemplo"></label>
+<label>Proposta em reais<input name="price" type="number" min="0.01" max="999999" step="0.01" required></label>
+<button>Registrar proposta</button>
+</form>
+<label>Mostrar <select id="filter"><option value="">Todas as etapas</option><option>Proposta</option><option>Agendada</option><option>Concluída</option></select></label>
+<p><output id="notice" aria-live="polite"></output></p>
+<main></main>
+<button id="reset">Restaurar exemplos</button>
+<script>
+const $ = id => document.getElementById(id)
+const money = value => value.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
+const key = 'portfolio-servicos-v1'
+const initial = () => ({stock:20,orders:[
+ {client:'Café Horizonte',price:540,status:'Proposta'},
+ {client:'Hotel Mirante',price:850,status:'Proposta'}
+]})
+let state = initial()
+try { state = JSON.parse(localStorage.getItem(key)) || state } catch {}
+function schedule(data,order,start,units){
+ if(order.status!=='Proposta'||!Number.isFinite(start)||!Number.isInteger(units)||units<1) return 'Verifique os dados da proposta.'
+ if(data.orders.some(o=>o.status==='Agendada' && Math.abs(o.start-start)<3600000)) return 'Horário ocupado. Reserve uma hora por serviço.'
+ if(units>data.stock) return 'Estoque insuficiente para essa reserva.'
+ data.stock-=units
+ Object.assign(order,{start,units,status:'Agendada'})
+ return ''
+}
+function render(message=''){
+ try {localStorage.setItem(key,JSON.stringify(state))} catch {message+=' Dados disponíveis apenas nesta sessão.'}
+ $('notice').textContent=message
+ const sum = phase => money(state.orders.filter(o=>o.status===phase).reduce((v,o)=>v+o.price,0))
+ $('stats').innerHTML='<strong>Em proposta '+sum('Proposta')+'</strong><strong>Concluído '+sum('Concluída')+'</strong><strong>Estoque livre '+state.stock+' un.</strong>'
+ const main=document.querySelector('main')
+ main.replaceChildren()
+ for(const order of state.orders){
+  if($('filter').value && $('filter').value!==order.status) continue
+  const card=document.createElement('article')
+  const info=document.createElement('div')
+  info.textContent=order.client+' · '+money(order.price)+' · '+order.status
+  card.append(info)
+  if(order.status==='Proposta'){
+   const form=document.createElement('form')
+   form.innerHTML='<label>Início · duração de 1 hora<input required type="datetime-local" name="slot"></label><label>Unidades<input required type="number" min="1" max="20" value="1" name="units"></label><button>Agendar</button>'
+   form.onsubmit=e=>{
+    e.preventDefault()
+    const error=schedule(state,order,new Date(form.elements.slot.value).getTime(),Number(form.elements.units.value))
+    if(error) $('notice').textContent=error
+    else render('Serviço agendado e estoque reservado.')
+   }
+   card.append(form)
+  } else {
+   info.textContent+=' · '+new Date(order.start).toLocaleString('pt-BR')+' · '+order.units+' un.'
+   if(order.status==='Agendada'){
+    for(const action of ['Concluir','Cancelar reserva']){
+     const button=document.createElement('button')
+     button.textContent=action
+     button.onclick=()=>{
+      if(action==='Concluir') order.status='Concluída'
+      else {state.stock+=order.units;order.status='Proposta';delete order.units;delete order.start}
+      render()
+     }
+     card.append(button)
+    }
+   }
+  }
+  main.append(card)
+ }
+ if(!main.children.length) main.textContent='Nenhum registro nesta etapa.'
+}
+$('sale').onsubmit=e=>{
+ e.preventDefault()
+ const fields=e.target.elements
+ const client=fields.client.value.trim()
+ if(!client){$('notice').textContent='Informe o cliente.';return}
+ state.orders.unshift({client,price:Number(fields.price.value),status:'Proposta'})
+ e.target.reset()
+ $('filter').value=''
+ render()
+}
+$('filter').onchange=()=>render()
+$('reset').onclick=()=>{if(confirm('Substituir os dados da demonstração pelos exemplos?')){state=initial();$('filter').value='';render()}}
+render()
+</script>
+</html>
